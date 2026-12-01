@@ -409,9 +409,24 @@ from the option's choices is returned as-is."
                    :name)
           value))))
 
+(defcustom agent-shell-manager-mode-name-function nil
+  "Optional function mapping a mode ID to its Mode column text.
+When nil, or when the function returns nil, use the agent's display name."
+  :type '(choice (const nil) function)
+  :group 'agent-shell-manager)
+
 (defun agent-shell-manager--get-session-mode (buffer)
   "Get the current session mode name for BUFFER, or \"-\"."
-  (or (agent-shell-manager--option-name buffer "mode")
+  (or (when agent-shell-manager-mode-name-function
+        (when-let* ((mode-id
+                     (or (map-elt (ignore-errors
+                                    (agent-shell-config-option
+                                     :shell-buffer buffer :category "mode"))
+                                  :current-value)
+                         (map-nested-elt (agent-shell-manager--state buffer)
+                                         '(:session :mode-id)))))
+          (funcall agent-shell-manager-mode-name-function mode-id)))
+      (agent-shell-manager--option-name buffer "mode")
       (agent-shell-manager--state-option-name buffer 'mode)
       "-"))
 

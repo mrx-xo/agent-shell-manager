@@ -109,6 +109,30 @@
 
 ;;; Process shutdown
 
+;; The option-name tests cover vendor labels.  This case covers a distinct
+;; contract: formatting mode IDs, including agents using legacy session state.
+(defvar agent-shell-manager-mode-name-function)
+(ert-deftest agent-shell-manager-mode-name-uses-mode-id ()
+  (with-temp-buffer
+    (let ((agent-shell-manager-mode-name-function
+           (lambda (id) (and (equal id "agent-full-access") "full"))))
+      (setq-local agent-shell--state
+                  '((:session . ((:mode-id . "agent-full-access")))))
+      (cl-letf (((symbol-function 'agent-shell-initialized-p) (lambda (&rest _) t))
+                ((symbol-function 'agent-shell-config-option)
+                 (lambda (&rest _)
+                   '((:current-value . "agent-full-access")
+                     (:options . (((:value . "agent-full-access")
+                                   (:name . "Full access"))))))))
+        (should (equal (agent-shell-manager--get-session-mode (current-buffer)) "full"))
+        (let ((agent-shell-manager-mode-name-function nil))
+          (should (equal (agent-shell-manager--get-session-mode (current-buffer))
+                         "Full access"))))
+      (cl-letf (((symbol-function 'agent-shell-config-option) (lambda (&rest _) nil)))
+        (should (equal (agent-shell-manager--get-session-mode (current-buffer)) "full"))
+        (setq agent-shell--state nil)
+        (should (equal (agent-shell-manager--get-session-mode (current-buffer)) "-"))))))
+
 ;; Closest coverage: status-killed-when-agent-process-dead only tests status
 ;; mapping.  This regression needs real, separate ACP and comint processes
 ;; to catch sending EOF to the helper instead of stopping the agent.
