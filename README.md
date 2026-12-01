@@ -107,6 +107,10 @@ The manager displays the following status values with color coding:
 - **Killed** (red): Process has been terminated
 - **Unknown** (gray): Status cannot be determined (should not occur normally)
 
+Killing a conversation requests shutdown of its ACP agent and keeps the
+transcript buffer available to read. The shell-maker helper stays alive;
+the manager detects the stopped ACP client and shows the conversation as killed.
+
 ## Requirements
 
 - Emacs 25.1 or later

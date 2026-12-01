@@ -107,4 +107,52 @@
                    "1 waiting: approval"))
     (should (equal (agent-shell-manager--needs-cell 'z) ""))))
 
+;;; Process shutdown
+
+;; Closest coverage: status-killed-when-agent-process-dead only tests status
+;; mapping.  This regression needs real, separate ACP and comint processes
+;; to catch sending EOF to the helper instead of stopping the agent.
+(ert-deftest agent-shell-manager-kill-stops-agent-preserves-transcript ()
+  (let* ((buffer (generate-new-buffer " *manager-kill-test*"))
+         (client (acp-make-client :command "cat" :context-buffer buffer))
+         (agent (make-process :name "manager-test-agent" :command '("cat")
+                              :connection-type 'pipe :noquery t))
+         (helper (make-process :name "manager-test-helper" :command '("cat")
+                               :buffer buffer :connection-type 'pipe :noquery t))
+         timers
+         (schedule (symbol-function 'run-at-time)))
+    (unwind-protect
+        (progn
+          (map-put! client :process agent)
+          (with-current-buffer buffer
+            (comint-mode)
+            (setq-local agent-shell--state (list (cons :client client)))
+            (insert (propertize "Protected transcript" 'read-only t
+                                'front-sticky t))
+            (set-marker (process-mark helper) (point-max)))
+          (cl-letf (((symbol-function 'tabulated-list-get-id) (lambda () buffer))
+                    ((symbol-function 'yes-or-no-p) (lambda (&rest _) t))
+                    ;; The manager UI isn't present in this batch test.
+                    ((symbol-function 'agent-shell-manager-refresh) #'ignore)
+                    ((symbol-function 'run-at-time)
+                     (lambda (&rest args)
+                       (let ((timer (apply schedule args)))
+                         (push timer timers)
+                         timer))))
+            (agent-shell-manager-kill)
+            (let ((deadline (+ (float-time) 2)))
+              (while (and (process-live-p agent) (< (float-time) deadline))
+                (accept-process-output nil 0.01)))
+            (should-not (process-live-p agent))
+            (should (process-live-p helper))
+            (should (agent-shell-manager--agent-dead-p buffer))
+            (should (buffer-live-p buffer))
+            (with-current-buffer buffer
+              (should (equal (buffer-string) "Protected transcript")))))
+      (mapc #'cancel-timer timers)
+      (dolist (process (list agent helper))
+        (set-process-sentinel process #'ignore)
+        (delete-process process))
+      (kill-buffer buffer))))
+
 ;;; agent-shell-manager-test.el ends here

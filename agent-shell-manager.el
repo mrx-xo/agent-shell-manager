@@ -1001,7 +1001,7 @@ Scrolls the displayed buffer to the latest output."
           (recenter -3))))))
 
 (defun agent-shell-manager-kill ()
-  "Kill the `agent-shell' process at point."
+  "Shut down the agent at point, preserving its conversation buffer."
   (interactive)
   (when-let* ((buffer (tabulated-list-get-id)))
     (unless (buffer-live-p buffer)
@@ -1010,8 +1010,11 @@ Scrolls the displayed buffer to the latest output."
       (with-current-buffer buffer
         (when (agent-shell-manager--process-alive-p
                (agent-shell-manager--agent-process buffer))
-          (comint-send-eof)
-          (message "Sent EOF to agent-shell process in %s" (buffer-name buffer))))
+          ;; The comint process is shell-maker's helper, not the agent.
+          ;; Leaving it alive also avoids its default exit sentinel writing
+          ;; into the read-only transcript.
+          (acp-shutdown :client (map-elt (agent-shell-manager--state buffer) :client))
+          (message "Requested agent shutdown in %s" (buffer-name buffer))))
       (run-with-timer 0.1 nil #'agent-shell-manager-refresh))))
 
 (defun agent-shell-manager-new ()
